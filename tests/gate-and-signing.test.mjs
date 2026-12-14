@@ -3,7 +3,9 @@ process.env.SIGNING_SECRET = 'test-signing-secret-for-the-suite';
 process.env.GATE_CODE = 'TEST-GATE-CODE-9931';
 const mw = (await import('./mw.mjs')).default;
 
-const AUTH = '__Host-gct_access=gct-2026-a41f7c08b9d2e653';
+// The session cookie is a SHA 256 digest of the access code.
+const AUTH = '__Host-gct_access=' + (await import('node:crypto')).createHash('sha256')
+  .update('gct-access-v2|' + process.env.GATE_CODE.trim().toLowerCase()).digest('hex');
 const mk = (path, { method = 'GET', cookie = '', body, form, ip } = {}) => {
   const headers = { ...(cookie ? { cookie } : {}) };
   if (ip) headers['x-vercel-forwarded-for'] = ip;
@@ -145,6 +147,24 @@ await t('otp request is refused when mail is unconfigured', async () => {
 await t('otp verify without a challenge fails', async () => {
   const r = await mw(mk('/api/otp/verify', { method: 'POST', cookie: AUTH, body: { code: '123456' } }));
   eq(r.status, 400, 'status');
+});
+await t('the old fixed cookie value is refused', async () => {
+  const old = '__Host-gct_access=gct-2026-a41f7c08b9d2e653';
+  const r = await mw(mk('/', { cookie: old }));
+  eq(r.status, 302, 'status');
+  eq(r.headers.get('location'), '/gate', 'location');
+  eq((await mw(mk('/api/config', { cookie: old }))).status, 401, 'api status');
+});
+await t('a cookie made from a different access code is refused', async () => {
+  const { createHash } = await import('node:crypto');
+  const forged = '__Host-gct_access=' + createHash('sha256').update('gct-access-v2|guess').digest('hex');
+  eq((await mw(mk('/', { cookie: forged }))).status, 302, 'status');
+});
+await t('the cookie issued at unlock opens the site', async () => {
+  const r = await mw(unlock(CODE, '203.0.113.77'));
+  const c = (r.headers.get('set-cookie') || '').split(';')[0];
+  eq(c, AUTH, 'issued cookie');
+  eq((await mw(mk('/', { cookie: c }))).headers.get('x-mw'), 'next', 'passes through');
 });
 await t('unknown api endpoint is a 404', async () => {
   eq((await mw(mk('/api/nope', { method: 'POST', cookie: AUTH, body: {} }))).status, 404, 'status');

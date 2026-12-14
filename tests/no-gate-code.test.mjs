@@ -37,5 +37,13 @@ await t('pages still redirect to the gate rather than serving content', async ()
   eq(r.headers.get('location'), '/gate', 'location');
 });
 
+await t('no cookie opens the site when no code is configured', async () => {
+  const { createHash } = await import('node:crypto');
+  for (const v of ['gct-2026-a41f7c08b9d2e653', createHash('sha256').update('gct-access-v2|').digest('hex')]) {
+    const r = await mw(new Request('https://example.test/', { headers: { cookie: '__Host-gct_access=' + v } }));
+    eq(r.status, 302, 'status for ' + v.slice(0, 8));
+  }
+});
+
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

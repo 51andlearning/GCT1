@@ -7,7 +7,9 @@ delete process.env.SIGN_FROM_EMAIL;
 
 const mw = (await import('./mw.mjs')).default;
 
-const AUTH = '__Host-gct_access=gct-2026-a41f7c08b9d2e653';
+// The session cookie is a SHA 256 digest of the access code.
+const AUTH = '__Host-gct_access=' + (await import('node:crypto')).createHash('sha256')
+  .update('gct-access-v2|' + process.env.GATE_CODE.trim().toLowerCase()).digest('hex');
 const mk = (path, { method = 'GET', body } = {}) =>
   new Request('https://example.test' + path, {
     method,

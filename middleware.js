@@ -17,10 +17,21 @@ const PIN = (process.env.GATE_CODE || "").trim().toLowerCase();
 const GATE_READY = PIN.length >= 4;
 
 /* The session cookie. The __Host- prefix binds it to this exact host over
-   HTTPS with Path=/, so no sibling or parent host can plant one. Rotating
-   TOKEN signs every existing session out. */
+   HTTPS with Path=/, so no sibling or parent host can plant one.
+   The cookie value is a SHA 256 digest of the access code, so it is never
+   written in this file. A reader of the repository cannot build a valid
+   cookie without the code, and changing GATE_CODE in Vercel signs every
+   existing session out. Changed 2026-12-14, replacing a fixed token. */
 const COOKIE = "__Host-gct_access";
-const TOKEN = "gct-2026-a41f7c08b9d2e653";
+let tokenPromise = null;
+function sessionToken() {
+  if (!tokenPromise) {
+    tokenPromise = crypto.subtle
+      .digest("SHA-256", new TextEncoder().encode(`gct-access-v2|${PIN}`))
+      .then(d => [...new Uint8Array(d)].map(b => b.toString(16).padStart(2, "0")).join(""));
+  }
+  return tokenPromise;
+}
 
 /* Signs the one time codes and the signing records. Unlike the access code
    this is a real secret, so an unset value refuses to sign rather than
@@ -361,8 +372,10 @@ export default async function middleware(req) {
     "/favicon.png", "/apple-touch-icon.png", "/og-image.png", "/assets/og-image.png"]);
   if (PUBLIC.has(path)) return next();
 
-  const authed = (req.headers.get("cookie") || "")
-    .split(/;\s*/).some(c => c === `${COOKIE}=${TOKEN}`);
+  // With no access code configured there is no valid session at all.
+  const token = GATE_READY ? await sessionToken() : null;
+  const presented = readCookie(req, COOKIE);
+  const authed = Boolean(token && presented && safeEqual(presented, token));
 
   if (path === "/unlock") {
     // The code travels in a POST body. In a query string it would land in
@@ -388,7 +401,7 @@ export default async function middleware(req) {
       return new Response(null, { status: 303, headers: {
         Location: "/",
         "Cache-Control": "no-store",
-        "Set-Cookie": `${COOKIE}=${TOKEN}; Path=/; Max-Age=2592000; HttpOnly; Secure; SameSite=Lax`
+        "Set-Cookie": `${COOKIE}=${token}; Path=/; Max-Age=2592000; HttpOnly; Secure; SameSite=Lax`
       } });
     }
     return redirect("/gate?e=1");

@@ -12,7 +12,9 @@ globalThis.fetch = async (url, opts) => {
 
 const mw = (await import('./mw.mjs')).default;
 
-const AUTH = '__Host-gct_access=gct-2026-a41f7c08b9d2e653';
+// The session cookie is a SHA 256 digest of the access code.
+const AUTH = '__Host-gct_access=' + (await import('node:crypto')).createHash('sha256')
+  .update('gct-access-v2|' + process.env.GATE_CODE.trim().toLowerCase()).digest('hex');
 const mk = (path, { method = 'GET', cookie = '', body } = {}) =>
   new Request('https://example.test' + path, {
     method, headers: { ...(cookie ? { cookie } : {}), ...(body ? { 'Content-Type': 'application/json' } : {}) },

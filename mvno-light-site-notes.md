@@ -46,8 +46,13 @@ How the gate is hardened:
 The code itself is never in this repository. It is set as a sensitive
 environment variable in the Vercel project, which means it can be written but
 not read back from the dashboard or the API. Changing it is a one field edit in
-Vercel with no deploy. Rotating `TOKEN` in `middleware.js` signs out every
-session already issued.
+Vercel with no deploy. The session cookie value is a SHA 256 digest of the
+access code, so it is never written in the repository. Changing `GATE_CODE`
+signs out every session already issued.
+
+This gate is the only password on the site. Vercel's paid Password Protection
+was switched off on 14 December 2026, because it charged $20 a month for a
+second password in front of this one.
 
 **Layer two, the confidentiality popup.** The MVNO Light page holds the document
 behind a popup until the reader confirms they are authorised by GCT Group, agrees
@@ -56,8 +61,8 @@ and cannot be interacted with until then. The name and timestamp are attached to
 any signature made in that session. The acknowledgement is remembered for the
 browser session only, so it is asked again in a new session.
 
-Changing the access code means editing `PIN` in `middleware.js`. Change `TOKEN`
-at the same time, which invalidates every cookie already issued.
+Changing the access code means editing `GATE_CODE` in the Vercel project and
+redeploying. Every cookie already issued stops working at the same time.
 
 ## Online signing
 
